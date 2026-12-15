@@ -1,0 +1,1 @@
+ALTER TABLE `club_requests` ADD `surname` text DEFAULT '' NOT NULL;
