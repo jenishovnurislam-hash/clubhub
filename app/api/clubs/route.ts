@@ -2,7 +2,7 @@ import {z} from "zod";
 import {getStore,stateFor,digest,activeSql} from "../../../lib/store";
 import {activeIds} from "../../../lib/clubs";
 import {createAdminSession,createRoleSession,endSession,readSession,verifyAdminCode} from "../../../lib/admin-session";
-import {accessFor,guestAccess,linkLegacyStudent,studentSubjectSql} from "../../../lib/access";
+import {accessFor,guestAccess} from "../../../lib/access";
 import {reply,fail,validatePost} from "../../../lib/api";
 
 export const dynamic="force-dynamic";
@@ -16,7 +16,6 @@ const form=z.discriminatedUnion("action",[
  z.object({action:z.literal("adminLogout")}),
  z.object({action:z.literal("roleLogin"),key:z.string().trim().regex(/^[A-Za-z0-9_-]{32}$/)}),
  z.object({action:z.literal("roleLogout")}),
- z.object({action:z.literal("linkLegacy"),key:z.string().trim().toLowerCase().regex(/^[a-f0-9]{32}$/)}),
  z.object({action:z.literal("edit"),id:clubId,days:z.number().int().min(1).max(127),start:clock,end:clock,capacity:z.number().int().min(1).max(500)})
 ]);
 export async function GET(req:Request){
@@ -42,7 +41,7 @@ export async function POST(req:Request){
   }
   if(b.action==="roleLogin"){
     const codeHash=await digest(b.key);
-    const account=await db.prepare("SELECT id FROM role_accounts WHERE code_hash=? AND active=1").bind(codeHash).first<{id:string}>();
+    const account=await db.prepare("SELECT id FROM role_accounts WHERE code_hash=? AND active=1 AND role='teacher'").bind(codeHash).first<{id:string}>();
     if(!account)return fail("roleCode",403);
     const issued=await createRoleSession(db,account.id,codeHash,session);
     if(!issued)return fail("roleCode",403);
@@ -50,28 +49,22 @@ export async function POST(req:Request){
   }
   if(b.action==="adminLogout"||b.action==="roleLogout")return reply(await stateFor(await guestAccess(db,req)),200,await endSession(db,session));
   const access=await accessFor(db,session,req);
-  const {student,accountId}=access;
+  const {student}=access;
   const done=async()=>reply(await stateFor(access));
-  if(b.action==="linkLegacy"){
-    if(access.role!=="student"||!accountId)return fail("studentOnly",403);
-    if(!await linkLegacyStudent(db,accountId,b.key))return fail("legacyLink",409);
-    return reply(await stateFor(await accessFor(db,session,req)));
-  }
   if(b.action==="apply"){
-    if(access.role!=="student"||!accountId)return fail("studentOnly",403);
+    if(access.role!=="guest"||!student)return fail("forbidden",403);
     // Identity details stay stable for a pupil's subsequent applications.
     if(b.kind==="leave"&&!b.note)return fail("reason");
     const identity=await db.prepare("SELECT name,surname,grade FROM club_requests WHERE student=? ORDER BY created,rowid LIMIT 1").bind(student).first<{name:string;surname:string;grade:string}>();
     const guard=b.kind==="leave"?enrolled:`NOT ${enrolled} AND ${free} AND NOT ${hasCollision} AND NOT ${pendingCollision}`;
     const result=await db.prepare(`INSERT OR IGNORE INTO club_requests(student,club,id,kind,status,name,grade,note,created,surname)
-       SELECT ?1,c.id,?3,?4,'pending',?5,?6,?7,?8,?9 FROM clubs c WHERE c.id=?2 AND ${guard}
-       AND EXISTS (SELECT 1 FROM role_accounts WHERE id=?10 AND active=1 AND ${studentSubjectSql}=?1)`).
-      bind(student,b.club,crypto.randomUUID(),b.kind,identity?.name??b.name,identity?.grade??b.grade,b.kind==="leave"?b.note:"",Date.now(),identity?.surname||b.surname,accountId).run();
+       SELECT ?1,c.id,?3,?4,'pending',?5,?6,?7,?8,?9 FROM clubs c WHERE c.id=?2 AND ${guard}`).
+      bind(student,b.club,crypto.randomUUID(),b.kind,identity?.name??b.name,identity?.grade??b.grade,b.kind==="leave"?b.note:"",Date.now(),identity?.surname||b.surname).run();
     if(!result.meta.changes)return reply({error:"notEligible",state:await stateFor(await accessFor(db,session,req))},409);
     return done();
   }
   if(b.action==="withdraw"){
-    if(access.role!=="student")return fail("studentOnly",403);
+    if(access.role!=="guest"||!student)return fail("forbidden",403);
     const changed=await db.prepare("UPDATE club_requests SET status='withdrawn' WHERE id=? AND student=? AND status='pending'").bind(b.id,student).run();
     return changed.meta.changes?done():fail("processed",409);
   }

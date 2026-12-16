@@ -1,4 +1,4 @@
-export const accountRoles = ["student", "teacher", "parent"] as const;
+export const accountRoles = ["teacher"] as const;
 export type AccountRole = typeof accountRoles[number];
 export type Role = AccountRole | "guest" | "administrator";
 
@@ -7,14 +7,13 @@ export type Account = {
   name: string;
   role: AccountRole;
   active: boolean;
-  child_ids: string[];
   club_ids: string[];
 };
 
 export const attendanceStatuses = ["present", "absent"] as const;
 export type AttendanceStatus = typeof attendanceStatuses[number];
 export type AttendanceEntry = {id: string; name: string; surname: string; grade: string; status: AttendanceStatus | null};
-export type ParentChild = {id: string; name: string; clubs: string[]; pending: string[]};
+export type StudentSummary = {name: string; surname: string; clubs: string[]};
 export type Contact = {id: string; phone: string; whatsapp: string};
 
 export function schoolDate(date = new Date()) {

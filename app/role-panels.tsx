@@ -2,16 +2,13 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { ClipboardCopy, LogOut } from "lucide-react";
-import { dayList, type Club } from "../lib/clubs";
-import { accountRoles, attendanceStatuses, schoolDate, type Account, type AccountRole, type AttendanceEntry, type AttendanceStatus, type ParentChild, type Role } from "../lib/roles";
+import { attendanceStatuses, schoolDate, type Account, type AttendanceEntry, type AttendanceStatus, type Role } from "../lib/roles";
 import { ErrorLine, type T, type Ui } from "./ui";
 
 export function roleTitle(role: Role, t: T) {
   const labels: Record<Role, string> = {
     guest: t("Гость", "Конок"),
-    student: t("Ученик", "Окуучу"),
     teacher: t("Учитель", "Мугалим"),
-    parent: t("Родитель", "Ата-эне"),
     administrator: t("Администратор", "Администратор"),
   };
   return labels[role];
@@ -41,17 +38,16 @@ export function errorCode(error: unknown) {
 export function AccountPanel({ ui, browse, openAdmin }: {ui: Ui; browse: () => void; openAdmin: () => void}) {
   const { t, state, mutate, busy, error } = ui;
   const [code, setCode] = useState("");
-  const [legacy, setLegacy] = useState("");
   async function signIn(event: FormEvent) {
     event.preventDefault();
     if (await mutate({ action: "roleLogin", key: code })) setCode("");
   }
 
   return <section className="workspace">
-    <div className="page-heading"><h1>{state.role === "guest" ? t("Вход в ClubHub", "ClubHub сайтына кирүү") : t("Профиль", "Профиль")}</h1></div>
+    <div className="page-heading"><h1>{state.role === "guest" ? t("Вход для учителя", "Мугалим үчүн кирүү") : t("Профиль", "Профиль")}</h1></div>
     {state.role === "guest" ? <>
       <form className="panel narrow" onSubmit={signIn}>
-        <p>{t("Ученик, учитель и родитель входят по личному коду, который выдаёт администратор.", "Окуучу, мугалим жана ата-эне администратор берген жеке код менен кирет.")}</p>
+        <p>{t("Введи код учителя, который выдал администратор.", "Администратор берген мугалимдин кодун киргиз.")}</p>
         <label>{t("Код доступа", "Кирүү коду")}<input type="password" autoComplete="current-password" required value={code} maxLength={128} onChange={event => setCode(event.target.value)} /></label>
         <button className="primary" disabled={busy}>{t("Войти", "Кирүү")}</button>
       </form>
@@ -62,14 +58,6 @@ export function AccountPanel({ ui, browse, openAdmin }: {ui: Ui; browse: () => v
     </> : <div className="panel narrow">
       <h2>{state.accountName || roleTitle(state.role, t)}</h2>
       {state.accountName && <p>{roleTitle(state.role, t)}</p>}
-      {state.role === "student" && state.mine.length === 0 && <details className="restore">
-        <summary>{t("Перенести прежние заявки", "Мурунку өтүнмөлөрдү өткөрүү")}</summary>
-        <form onSubmit={async event => { event.preventDefault(); if (await mutate({ action: "linkLegacy", key: legacy })) setLegacy(""); }}>
-          <p>{t("Введи 32-значный личный код из прежнего раздела «Мои заявки».", "Мурунку «Өтүнмөлөрүм» бөлүмүндөгү 32 белгиден турган жеке кодду киргиз.")}</p>
-          <label>{t("Прежний личный код", "Мурунку жеке код")}<input required type="password" pattern="[0-9a-fA-F]{32}" maxLength={32} value={legacy} onChange={event => setLegacy(event.target.value)} /></label>
-          <button className="secondary" disabled={busy}>{t("Перенести заявки", "Өтүнмөлөрдү өткөрүү")}</button>
-        </form>
-      </details>}
       <button type="button" className="signout" disabled={busy} onClick={() => mutate({ action: "roleLogout" })}><LogOut size={16}/>{t("Выйти", "Чыгуу")}</button>
     </div>}
     <ErrorLine error={error} t={t}/>
@@ -79,14 +67,12 @@ export function AccountPanel({ ui, browse, openAdmin }: {ui: Ui; browse: () => v
 export function ManageAccounts({ ui }: {ui: Ui}) {
   const { t, lang, state } = ui;
   const [accounts, setAccounts] = useState<Account[]>([]);
-  const [role, setRole] = useState<AccountRole>("student");
   const [name, setName] = useState("");
   const [assignments, setAssignments] = useState<string[]>([]);
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
-  const students = accounts.filter(account => account.role === "student" && account.active);
 
   useEffect(() => {
     const abort = new AbortController();
@@ -118,29 +104,25 @@ export function ManageAccounts({ ui }: {ui: Ui}) {
     setAssignments(current => current.includes(id) ? current.filter(value => value !== id) : [...current, id]);
   }
 
-  const choices = role === "teacher" ? state.clubs.map(club => ({ id: club.id, name: club.title[lang] })) : students;
+  const choices = state.clubs.map(club => ({ id: club.id, name: club.title[lang] }));
 
   return <div className="role-sections">
     <form className="panel narrow" onSubmit={async event => {
       event.preventDefault();
-      if (await save({ action: "create", name, role, clubs: role === "teacher" ? assignments : [], children: role === "parent" ? assignments : [] })) {
+      if (await save({ action: "create", name, role: "teacher", clubs: assignments })) {
         setName("");
         setAssignments([]);
       }
     }}>
-      <h2>{t("Выдать код доступа", "Кирүү кодун берүү")}</h2>
+      <h2>{t("Добавить учителя", "Мугалим кошуу")}</h2>
       <div className="fields equal">
-        <label>{t("Роль", "Роль")}<select value={role} onChange={event => { setRole(event.target.value as AccountRole); setAssignments([]); }}>
-          {accountRoles.map(value => <option key={value} value={value}>{roleTitle(value,t)}</option>)}
-        </select></label>
         <label>{t("Имя и фамилия", "Аты-жөнү")}<input required maxLength={100} value={name} onChange={event => setName(event.target.value)}/></label>
       </div>
-      {role !== "student" && <fieldset className="role-options">
-        <legend>{role === "teacher" ? t("Кружки учителя", "Мугалимдин ийримдери") : t("Дети родителя", "Ата-эненин балдары")}</legend>
+      <fieldset className="role-options">
+        <legend>{t("Кружки учителя", "Мугалимдин ийримдери")}</legend>
         {choices.map(choice => <label key={choice.id} className="check"><input type="checkbox" checked={assignments.includes(choice.id)} onChange={() => toggle(choice.id)}/>{choice.name}</label>)}
-        {!choices.length && <p>{t("Сначала создай учётную запись ученика.", "Адегенде окуучунун аккаунтун түз.")}</p>}
-      </fieldset>}
-      <button className="primary" disabled={busy || loading || (role !== "student" && !assignments.length)}>{t("Создать учётную запись", "Аккаунт түзүү")}</button>
+      </fieldset>
+      <button className="primary" disabled={busy || loading || !assignments.length}>{t("Создать учётную запись", "Аккаунт түзүү")}</button>
     </form>
     {code && <div className="keybox" role="status">
       <strong>{t("Личный код доступа", "Жеке кирүү коду")}</strong>
@@ -151,9 +133,7 @@ export function ManageAccounts({ ui }: {ui: Ui}) {
     {loading && <p role="status">{t("Загрузка…", "Жүктөлүүдө…")}</p>}
     <div className="records">
       {accounts.map(account => {
-        const linked = account.role === "parent"
-          ? account.child_ids.map(id => accounts.find(item => item.id === id)?.name).filter(Boolean)
-          : account.club_ids.map(id => state.clubs.find(club => club.id === id)?.title[lang]).filter(Boolean);
+        const linked = account.club_ids.map(id => state.clubs.find(club => club.id === id)?.title[lang]).filter(Boolean);
         return <article className="panel account-row" key={account.id}>
           <div><h3>{account.name}</h3><p>{roleTitle(account.role,t)}{linked.length ? " · " + linked.join(", ") : ""}</p></div>
           {account.active ? <div className="button-row">
@@ -164,43 +144,6 @@ export function ManageAccounts({ ui }: {ui: Ui}) {
       })}
     </div>
   </div>;
-}
-
-export function ParentPanel({ ui }: {ui: Ui}) {
-  const { t, lang, state } = ui;
-  const [children, setChildren] = useState<ParentChild[]>([]);
-  const [query, setQuery] = useState("");
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
-  useEffect(() => {
-    const abort = new AbortController();
-    requestData<{ children: ParentChild[] }>("/api/accounts", undefined, abort.signal)
-      .then(data => setChildren(data.children))
-      .catch(error => { if (!abort.signal.aborted) setError(errorCode(error)); })
-      .finally(() => { if (!abort.signal.aborted) setLoading(false); });
-    return () => abort.abort();
-  }, []);
-
-  const byId = new Map(state.clubs.map(club => [club.id, club]));
-  const results = children.filter(child => [child.name, ...[...child.clubs, ...child.pending].map(id => byId.get(id)?.title[lang] ?? "")]
-    .join(" ").toLowerCase().includes(query.trim().toLowerCase()));
-  const knownClubs = (ids: string[]): Club[] => ids.flatMap(id => { const club = byId.get(id); return club ? [club] : []; });
-
-  return <section className="workspace">
-    <div className="section-head page-heading">
-      <h1>{t("Мои дети", "Менин балдарым")}</h1>
-      <label className="search"><input type="search" value={query} onChange={event => setQuery(event.target.value)} aria-label={t("Поиск по имени ребёнка или кружку", "Баланын аты же ийрим боюнча издөө")} placeholder={t("Имя ребёнка или кружок", "Баланын аты же ийрим")}/></label>
-    </div>
-    <ErrorLine error={error} t={t}/>
-    {loading && <p role="status">{t("Загрузка…", "Жүктөлүүдө…")}</p>}
-    {!loading && !error && !results.length && <p>{query ? t("Ничего не найдено", "Эч нерсе табылган жок") : t("Дети пока не привязаны к этому аккаунту.", "Бул аккаунтка балдар байланыштырыла элек.")}</p>}
-    <div className="records">{results.map(child => <article className="panel" key={child.id}>
-      <h2>{child.name}</h2>
-      <h3>{t("Посещает", "Катышат")}</h3>
-      {knownClubs(child.clubs).length ? <ul className="role-list">{knownClubs(child.clubs).map(club => <li key={club.id}><strong>{club.title[lang]}</strong> · {dayList(club.days,lang)} · {club.start}–{club.end}</li>)}</ul> : <p>{t("Подтверждённых записей пока нет.", "Ырасталган катталуулар азырынча жок.")}</p>}
-      {knownClubs(child.pending).length > 0 && <><h3>{t("На рассмотрении", "Каралууда")}</h3><ul className="role-list">{knownClubs(child.pending).map(club => <li key={club.id}>{club.title[lang]}</li>)}</ul></>}
-    </article>)}</div>
-  </section>;
 }
 
 export function TeacherPanel({ ui }: {ui: Ui}) {
