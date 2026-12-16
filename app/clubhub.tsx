@@ -1,5 +1,6 @@
 "use client";
 import {useState,useEffect,useRef,useCallback} from "react";
+import {useSmoothWheel} from "./use-smooth-wheel";
 import {useTheme} from "next-themes";
 import {Layers3,LayoutGrid,ClipboardList,Sun,Moon,Globe2,Search,CalendarDays,Clock3,SlidersHorizontal,X,ShieldCheck,Check,UsersRound,GraduationCap,UserRound,Phone} from "lucide-react";
 import {categories,days,fullDays,dayList,type Category,type Club,type Lang,type State} from "../lib/clubs";
@@ -23,6 +24,7 @@ function Card({c,lang,open}:{c:Club;lang:Lang;open:()=>void}){
 }
 export default function ClubHub({initial}:{initial:State}){
  const [state,setState]=useState(initial),[lang,setLang]=useState<Lang>("ru"),[view,setView]=useState<View>("catalog"),[active,setActive]=useState(""),[modal,setModal]=useState<"detail"|"filters"|null>(null);
+ useSmoothWheel(!modal && (view==="catalog" || view==="students"));
  const [query,setQuery]=useState(""),[cat,setCat]=useState<Category|"all">("all"),[day,setDay]=useState(-1),[free,setFree]=useState(false);
  const [error,setError]=useState(""),[busy,setBusy]=useState(false),[notice,setNotice]=useState(""),[studentCode,setCode]=useState(""),[mounted,setMounted]=useState(false);
  const seq=useRef(0),codeRef=useRef(""),locked=useRef(false),catalogRef=useRef<HTMLElement>(null);

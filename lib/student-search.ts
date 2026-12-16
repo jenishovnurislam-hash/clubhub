@@ -25,3 +25,12 @@ export function fullNameSearch(query: string) {
     Boolean(name.trim() && surname.trim()) &&
     (canonical(name + " " + surname) === target || canonical(surname + " " + name) === target);
 }
+
+export function gradeSearch(query = "") {
+  const canonical = (value: string) => normalize(value)
+    .replace(/[\s-]+/g, "")
+    .replace(/a/g, "а")
+    .replace(/b/g, "б");
+  const wanted = canonical(query);
+  return (grade: string) => !query.trim() || (wanted !== "" && canonical(grade) === wanted);
+}
