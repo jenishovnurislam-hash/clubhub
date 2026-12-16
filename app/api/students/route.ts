@@ -2,11 +2,11 @@ import { z } from "zod";
 import { isAdminSession, readSession } from "../../../lib/admin-session";
 import { fail, reply, validatePost } from "../../../lib/api";
 import { activeSql, getStore } from "../../../lib/store";
-import { fullNameSearch, studentSearch, type StudentSummary } from "../../../lib/student-search";
+import { gradeSearch, fullNameSearch, studentSearch, type StudentSummary } from "../../../lib/student-search";
 
 export const dynamic = "force-dynamic";
 
-const search = z.object({ query: z.string().trim().min(3).max(121), publicView: z.boolean().optional() });
+const search = z.object({ query: z.string().trim().min(3).max(121), grade: z.string().trim().max(15).optional(), publicView: z.boolean().optional() });
 const limit = 50;
 
 export async function POST(request: Request) {
@@ -33,7 +33,8 @@ export async function POST(request: Request) {
     ORDER BY r.surname, r.name, r.id
   `).all<Omit<StudentSummary, "clubs"> & {clubs: string}>();
   const matches = (admin ? studentSearch : fullNameSearch)(input.data.query);
-  const students = results.filter(({name, surname}) => matches(name, surname));
+  const inGrade = gradeSearch(input.data.grade);
+  const students = results.filter(({name, surname, grade}) => inGrade(grade) && matches(name, surname));
   return reply({
     students: students.slice(0, limit).map(({name, surname, clubs, id, grade}) => ({
       name, surname, clubs: JSON.parse(clubs),

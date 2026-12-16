@@ -12,6 +12,7 @@ type Results = {students: Result[]; truncated: boolean};
 export default function StudentDirectory({ ui, publicView = false }: {ui: Ui; publicView?: boolean}) {
   const {state, lang, t} = ui;
   const [query, setQuery] = useState("");
+  const [grade, setGrade] = useState("");
   const [results, setResults] = useState<Results | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -24,7 +25,7 @@ export default function StudentDirectory({ ui, publicView = false }: {ui: Ui; pu
       setBusy(true);
       setError("");
       try {
-        setResults(await requestData<Results>("/api/students", {query, publicView}));
+        setResults(await requestData<Results>("/api/students", {query, grade, publicView}));
       } catch (error) {
         setError(errorCode(error));
       } finally {
@@ -37,11 +38,16 @@ export default function StudentDirectory({ ui, publicView = false }: {ui: Ui; pu
         <input type="search" value={query} required minLength={3} maxLength={121} autoComplete="off" disabled={busy}
           onChange={event => {setQuery(event.target.value); setResults(null); setError("");}}/>
       </label>
+      <label>{t("Класс (необязательно)", "Класс (милдеттүү эмес)")}
+        <input type="search" value={grade} maxLength={15} autoComplete="off" placeholder="7А" disabled={busy}
+          onChange={event => {setGrade(event.target.value); setResults(null); setError("");}}/>
+      </label>
       <button className="primary" disabled={busy || query.trim().length < 3 || (publicView && !/\S\s+\S/.test(query))}><Search size={16}/>{t("Найти", "Издөө")}</button>
     </form>
     <ErrorLine error={error} t={t}/>
     {results && <div aria-live="polite" className="records">
       {!results.students.length && <p>{t("Учеников с подтверждёнными записями не найдено.", "Катталуусу ырасталган окуучулар табылган жок.")}</p>}
+      {results.students.length > 1 && !grade.trim() && <p>{t("Укажи класс, чтобы уточнить поиск.", "Издөөнү тактоо үчүн классты жаз.")}</p>}
       {results.students.map((student, index) => <article className="panel" key={student.id ?? index}>
         <h3>{student.name} {student.surname}</h3>
         {student.grade && <p>{t("Класс", "Класс")} · {student.grade}</p>}
