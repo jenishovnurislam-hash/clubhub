@@ -22,7 +22,7 @@ export type Club=ClubDef&{free:number;enrolled:boolean};
 export type RequestKind="join"|"leave";
 export type Status="pending"|"approved"|"rejected"|"withdrawn";
 export type Application={id:string;club:string;kind:RequestKind;status:Status;created:number;name:string;surname:string;grade:string;note:string};
-export type State={clubs:Club[];mine:Application[];queue:Application[];admin:boolean;role:import("./roles").Role;accountName?:string};
+export type State={clubs:Club[];mine:Application[];queue:Application[];admin:boolean;role:import("./roles").Role;accountName?:string;accountLogin?:string;passwordSetup?:{role:import("./roles").AccountRole|"administrator";login?:string}};
 export function overlap(a:Schedule,b:Schedule){return a.start<b.end&&b.start<a.end ? a.days & b.days : 0;}
 export const activeIds=catalog.map(c=>c.id);
 

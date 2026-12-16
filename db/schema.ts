@@ -16,11 +16,18 @@ export const adminSessions = sqliteTable("admin_sessions", {
   expiresAt: integer("expires_at").notNull(),
 }, t => [index("admin_sessions_expiry").on(t.expiresAt)]);
 
+export const adminPassword = sqliteTable("admin_password", {
+  id: integer("id").primaryKey(),
+  passwordHash: text("password_hash").notNull(),
+  setupDigest: text("setup_digest").notNull(),
+});
+
 export const roleAccounts = sqliteTable("role_accounts", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
   role: text("role", { enum: ["student", "teacher", "parent"] }).notNull(),
   codeHash: text("code_hash").notNull().unique(),
+  passwordHash: text("password_hash"),
   active: integer("active", { mode: "boolean" }).notNull().default(true),
   legacyStudent: text("legacy_student").unique(),
 });
@@ -29,6 +36,17 @@ export const roleSessions = sqliteTable("role_sessions", {
   accountId: text("account_id").notNull().references(() => roleAccounts.id),
   expiresAt: integer("expires_at").notNull(),
 }, t => [index("role_sessions_expiry").on(t.expiresAt), index("role_sessions_account").on(t.accountId)]);
+export const passwordSetups = sqliteTable("password_setups", {
+  tokenHash: text("token_hash").primaryKey(),
+  accountId: text("account_id").references(() => roleAccounts.id),
+  proof: text("proof").notNull(),
+  expiresAt: integer("expires_at").notNull(),
+}, t => [index("password_setups_expiry").on(t.expiresAt), index("password_setups_account").on(t.accountId)]);
+export const loginAttempts = sqliteTable("login_attempts", {
+  bucket: text("bucket").primaryKey(),
+  count: integer("count").notNull(),
+  expiresAt: integer("expires_at").notNull(),
+}, t => [index("login_attempts_expiry").on(t.expiresAt)]);
 export const teacherClubs = sqliteTable("teacher_clubs", {
   accountId: text("account_id").notNull().references(() => roleAccounts.id),
   clubId: text("club_id").notNull().references(() => clubs.id),

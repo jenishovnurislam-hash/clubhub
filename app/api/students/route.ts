@@ -1,43 +1,40 @@
 import { z } from "zod";
+import { isAdminSession, readSession } from "../../../lib/admin-session";
 import { fail, reply, validatePost } from "../../../lib/api";
-import { getStore, activeSql } from "../../../lib/store";
-import type { StudentSummary } from "../../../lib/roles";
+import { activeSql, getStore } from "../../../lib/store";
+import { studentSearch, type StudentSummary } from "../../../lib/student-search";
 
-const search = z.object({ query: z.string().trim().min(3).max(121) });
+export const dynamic = "force-dynamic";
 
-// SQLite's built-in lower() does not fold Cyrillic characters.
-function normalize(text: string) {
-  return text.normalize("NFC").trim().toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ");
-}
+const search = z.object({ query: z.string().trim().min(3).max(120) });
+const limit = 50;
 
 export async function POST(request: Request) {
   const invalid = validatePost(request);
   if (invalid) return invalid;
+  const db = await getStore();
+  if (!await isAdminSession(db, await readSession(request))) return fail("forbidden", 403);
+
   const input = search.safeParse(await request.json().catch(() => null));
   if (!input.success) return fail("invalid");
-  const query = normalize(input.data.query);
-  if (!query.includes(" ")) return fail("invalid");
 
-  const db = await getStore();
-  // Use current enrollments, including those created before guest registration.
-  // Keep separate pupils with identical names distinct, without exposing their IDs.
+  // Pick each enrolled pupil's most recent approved request. Group by identity, not by name.
   const { results } = await db.prepare(`
-    SELECT r.name, r.surname, json_group_array(e.club_id) AS clubs
+    SELECT r.id, r.name, r.surname, r.grade, json_group_array(e.club_id) AS clubs
     FROM enrollments e
-    JOIN club_requests r ON r.rowid = (
-      SELECT rowid FROM club_requests
+    JOIN club_requests r ON r.id = (
+      SELECT id FROM club_requests
       WHERE student=e.user_id AND kind='join' AND status='approved'
       ORDER BY created DESC, rowid DESC LIMIT 1
     )
     WHERE e.club_id IN (${activeSql})
     GROUP BY e.user_id
-  `).all<{name: string; surname: string; clubs: string}>();
-
-  const students: StudentSummary[] = [];
-  for (const {name, surname, clubs} of results) {
-    if (normalize(name + " " + surname) === query || normalize(surname + " " + name) === query) {
-      students.push({name, surname, clubs: JSON.parse(clubs)});
-    }
-  }
-  return reply({ students });
+    ORDER BY r.surname, r.name, r.id
+  `).all<Omit<StudentSummary, "clubs"> & {clubs: string}>();
+  const matches = studentSearch(input.data.query);
+  const students = results.filter(({name, surname}) => matches(name, surname));
+  return reply({
+    students: students.slice(0, limit).map(row => ({...row, clubs: JSON.parse(row.clubs)})),
+    truncated: students.length > limit,
+  });
 }
