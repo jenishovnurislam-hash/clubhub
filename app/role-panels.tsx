@@ -5,6 +5,7 @@ import { ClipboardCopy, LogOut } from "lucide-react";
 import { dayList, type Club } from "../lib/clubs";
 import { accountRoles, attendanceStatuses, minimumPasswordLength, schoolDate, type Account, type AccountRole, type AttendanceEntry, type AttendanceStatus, type ParentChild, type Role } from "../lib/roles";
 import { ErrorLine, type T, type Ui } from "./ui";
+import { studentSearch } from "../lib/student-search";
 
 export function roleTitle(role: Role, t: T) {
   const labels: Record<Role, string> = {
@@ -225,8 +226,8 @@ export function ParentPanel({ ui }: {ui: Ui}) {
   }, []);
 
   const byId = new Map(state.clubs.map(club => [club.id, club]));
-  const results = children.filter(child => [child.name, ...[...child.clubs, ...child.pending].map(id => byId.get(id)?.title[lang] ?? "")]
-    .join(" ").toLowerCase().includes(query.trim().toLowerCase()));
+  const matches = studentSearch(query);
+  const results = children.filter(child => matches(child.name, ...[...child.clubs, ...child.pending].map(id => byId.get(id)?.title[lang] ?? "")));
   const knownClubs = (ids: string[]): Club[] => ids.flatMap(id => { const club = byId.get(id); return club ? [club] : []; });
 
   return <section className="workspace">
@@ -277,6 +278,7 @@ export function TeacherPanel({ ui }: {ui: Ui}) {
 }
 
 function Attendance({ t, club, date }: {t: T; club: string; date: string}) {
+  const [query, setQuery] = useState("");
   const [entries, setEntries] = useState<AttendanceEntry[]>([]);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -302,11 +304,17 @@ function Attendance({ t, club, date }: {t: T; club: string; date: string}) {
       setBusy(false);
     }
   }
+  const matches = studentSearch(query);
+  const filtered = entries.filter(entry => matches(entry.name, entry.surname, entry.grade));
+
   return <div className="role-sections">
     <ErrorLine error={error} t={t}/>
     {loading && <p role="status">{t("Загрузка…", "Жүктөлүүдө…")}</p>}
     {!loading && !error && !entries.length && <p>{t("В этом кружке пока нет записанных учеников.", "Бул ийримге окуучулар каттала элек.")}</p>}
-    <div className="records">{entries.map(entry => <article className="panel account-row" key={entry.id}>
+    {entries.length > 0 && <label className="search"><input type="search" value={query} onChange={event => setQuery(event.target.value)}
+      aria-label={t("Найти ученика в кружке", "Ийримден окуучуну издөө")} placeholder={t("Имя, фамилия или класс", "Аты-жөнү же классы")}/></label>}
+    {!loading && entries.length > 0 && !filtered.length && <p>{t("Ничего не найдено", "Эч нерсе табылган жок")}</p>}
+    <div className="records">{filtered.map(entry => <article className="panel account-row" key={entry.id}>
       <div><h3>{entry.name} {entry.surname}</h3><p>{t("Класс", "Класс")} · {entry.grade}</p></div>
       <div className="button-row" aria-label={t("Отметить посещаемость", "Катышууну белгилөө")}>
         {attendanceStatuses.map(status => <button key={status} className={entry.status === status ? "primary" : "secondary"} aria-pressed={entry.status === status} disabled={busy} onClick={() => mark(entry.id, status)}>

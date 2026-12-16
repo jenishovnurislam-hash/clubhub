@@ -4,9 +4,10 @@ import { useState } from "react";
 import { Check, Inbox, LogOut, Phone, Search, Settings2, ShieldCheck, UsersRound } from "lucide-react";
 import { days, dayList } from "../lib/clubs";
 import { ManageAccounts, PasswordSetup } from "./role-panels";
+import StudentDirectory from "./student-directory";
 import { ErrorLine, type Ui } from "./ui";
 
-type Tab = "queue" | "edit" | "accounts";
+type Tab = "queue" | "edit" | "accounts" | "students";
 
 export default function Admin({ ui, openContacts }: {ui: Ui; openContacts: () => void}) {
   const { state, t, mutate, busy, error } = ui;
@@ -35,9 +36,10 @@ export default function Admin({ ui, openContacts }: {ui: Ui; openContacts: () =>
         <button aria-pressed={tab==="queue"} onClick={() => setTab("queue")}><Inbox/>{t("Заявки", "Өтүнмөлөр")} ({state.queue.length})</button>
         <button aria-pressed={tab==="edit"} onClick={() => setTab("edit")}><Settings2/>{t("Расписание и места", "Жадыбал жана орундар")}</button>
         <button aria-pressed={tab==="accounts"} onClick={() => setTab("accounts")}><UsersRound/>{t("Учётные записи", "Аккаунттар")}</button>
+        <button aria-pressed={tab==="students"} onClick={() => setTab("students")}><Search/>{t("Ученики", "Окуучулар")}</button>
         <button onClick={openContacts}><Phone/>{t("Контакты", "Байланыш")}</button>
       </div>
-      {tab === "queue" ? <ApplicationQueue ui={ui}/> : tab === "edit" ? <ScheduleEditor ui={ui}/> : <ManageAccounts ui={ui}/>}
+      {tab === "queue" ? <ApplicationQueue ui={ui}/> : tab === "edit" ? <ScheduleEditor ui={ui}/> : tab === "students" ? <StudentDirectory ui={ui}/> : <ManageAccounts ui={ui}/>}
     </>}
     <ErrorLine error={error} t={t}/>
   </section>;
