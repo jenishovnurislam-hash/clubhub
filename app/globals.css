@@ -13,3 +13,17 @@
 @media(max-width:425px){.catalog-grid{grid-template-columns:1fr}.cover{aspect-ratio:2.3}.course-copy{padding:14px 16px}.course-copy h3{font-size:23px}.course-base{margin-top:6px}.section-head h2{font-size:29px}.hero{grid-template-columns:1.17fr .83fr;min-height:260px}.hero-copy{padding-left:14px}.hero h1{font-size:37px}.hero-tag{font-size:9px}.hero-cta{padding:9px 11px;font-size:13px}.poster.back{right:4%;top:18%}.poster.front{width:87%}.fields{gap:8px}.language{padding-left:6px}.language button{padding:5px}.modal-head h2{font-size:20px}footer{align-items:flex-start;font-size:12px}.record-actions{width:100%;display:flex;justify-content:space-between}.chips button{padding:7px 8px}}
 @media(prefers-reduced-motion:reduce){:root{--fast:0ms;--normal:0ms;--enter:0ms}*,*:before,*:after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-delay:0ms!important;transition-duration:0ms!important}.course:hover,.course:hover img,.hero-cta:hover{transform:none}}
 
+
+.role-sections { display: grid; gap: 16px; margin-top: 16px; }
+.role-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.panel .role-actions, .workspace > .role-actions { margin-top: 12px; }
+.role-options { display: grid; gap: 10px; padding-block: 8px; }
+.role-options legend { padding: 0; }
+.account-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.account-row h3, .account-row p { margin: 0; }
+.role-list { padding-inline-start: 1.25rem; line-height: 1.7; }
+.contact-form { margin-top: 16px; }
+@media (max-width: 620px) {
+  .top nav { gap: clamp(4px, 2vw, 14px); }
+  .top nav button { gap: 4px; }
+}

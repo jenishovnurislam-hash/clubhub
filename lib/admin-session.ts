@@ -16,7 +16,7 @@ export async function verifyAdminCode(code: string) {
     : "invalid";
 }
 
-export async function readAdminSession(request: Request) {
+export async function readSession(request: Request) {
   const cookie = request.headers.get("cookie")?.split(";")
     .map(part => part.trim())
     .find(part => part.startsWith(`${cookieName}=`));
@@ -31,21 +31,43 @@ export async function isAdminSession(db: D1Database, session: string | null) {
 }
 
 export async function createAdminSession(db: D1Database, previous: string | null) {
-  const token = crypto.randomUUID().replaceAll("-", "") + crypto.randomUUID().replaceAll("-", "");
+  const token = randomSessionToken();
   const now = Date.now();
   await db.batch([
     db.prepare("DELETE FROM admin_sessions WHERE expires_at<=? OR token_hash=?").bind(now, previous),
+    db.prepare("DELETE FROM role_sessions WHERE token_hash=?").bind(previous),
     db.prepare("INSERT INTO admin_sessions(token_hash, expires_at) VALUES (?, ?)")
       .bind(await digest(token), now + sessionLifetime * 1000),
   ]);
-  return adminCookie(token, sessionLifetime);
+  return sessionCookie(token, sessionLifetime);
 }
 
-export async function endAdminSession(db: D1Database, session: string | null) {
-  if (session) await db.prepare("DELETE FROM admin_sessions WHERE token_hash=?").bind(session).run();
-  return adminCookie("", 0);
+export async function createRoleSession(db: D1Database, accountId: string, codeHash: string, previous: string | null) {
+  const token = randomSessionToken();
+  const tokenHash = await digest(token);
+  const now = Date.now();
+  const [insert] = await db.batch([
+    db.prepare(`INSERT INTO role_sessions(token_hash, account_id, expires_at)
+      SELECT ?1, id, ?2 FROM role_accounts WHERE id=?3 AND code_hash=?4 AND active=1`)
+      .bind(tokenHash, now + sessionLifetime * 1000, accountId, codeHash),
+    db.prepare("DELETE FROM role_sessions WHERE expires_at<=? OR token_hash=?").bind(now, previous),
+    db.prepare("DELETE FROM admin_sessions WHERE token_hash=?").bind(previous),
+  ]);
+  return insert.meta.changes ? { cookie: sessionCookie(token, sessionLifetime), tokenHash } : null;
 }
 
-function adminCookie(token: string, maxAge: number) {
+export async function endSession(db: D1Database, session: string | null) {
+  if (session) await db.batch([
+    db.prepare("DELETE FROM admin_sessions WHERE token_hash=?").bind(session),
+    db.prepare("DELETE FROM role_sessions WHERE token_hash=?").bind(session),
+  ]);
+  return sessionCookie("", 0);
+}
+
+function randomSessionToken() {
+  return crypto.randomUUID().replaceAll("-", "") + crypto.randomUUID().replaceAll("-", "");
+}
+
+function sessionCookie(token: string, maxAge: number) {
   return `${cookieName}=${token}; Path=/; Max-Age=${maxAge}; Secure; HttpOnly; SameSite=Strict`;
 }
