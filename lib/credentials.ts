@@ -3,12 +3,13 @@ import { accessFor } from "./access";
 import { adminSetupDigest, createAdminSession, createRoleSession, createSetupSession, readPasswordSetup } from "./admin-session";
 import { fail, reply } from "./api";
 import { allowLogin, clearLoginAttempts, hashPassword, matchesDigest, matchesPassword } from "./password";
+import { minimumPasswordLength } from "./roles";
 import { digest, stateFor } from "./store";
 
 export const adminLogin = z.object({ action: z.literal("adminLogin"), key: z.string().min(1).max(128) });
 export const roleLogin = z.object({ action: z.literal("roleLogin"), key: z.string().trim().regex(/^[A-Za-z0-9_-]{32}$/) });
 export const passwordLogin = z.object({ action: z.literal("passwordLogin"), login: z.string().trim().toLowerCase().uuid(), password: z.string().min(1).max(128) });
-export const setInitialPassword = z.object({ action: z.literal("setInitialPassword"), password: z.string().min(12).max(128) });
+export const setInitialPassword = z.object({ action: z.literal("setInitialPassword"), password: z.string().min(minimumPasswordLength).max(128) });
 
 type Credentials = z.infer<typeof adminLogin | typeof roleLogin | typeof passwordLogin | typeof setInitialPassword>;
 type Issued = { cookie: string; tokenHash: string } | null;

@@ -1,4 +1,5 @@
 export const accountRoles = ["student", "teacher", "parent"] as const;
+export const minimumPasswordLength = 5;
 export type AccountRole = typeof accountRoles[number];
 export type Role = AccountRole | "guest" | "administrator";
 

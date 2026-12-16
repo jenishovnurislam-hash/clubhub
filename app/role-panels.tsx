@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ClipboardCopy, LogOut } from "lucide-react";
 import { dayList, type Club } from "../lib/clubs";
-import { accountRoles, attendanceStatuses, schoolDate, type Account, type AccountRole, type AttendanceEntry, type AttendanceStatus, type ParentChild, type Role } from "../lib/roles";
+import { accountRoles, attendanceStatuses, minimumPasswordLength, schoolDate, type Account, type AccountRole, type AttendanceEntry, type AttendanceStatus, type ParentChild, type Role } from "../lib/roles";
 import { ErrorLine, type T, type Ui } from "./ui";
 
 export function roleTitle(role: Role, t: T) {
@@ -52,10 +52,10 @@ export function PasswordSetup({ ui }: {ui: Ui}) {
     if (await mutate({ action: "setInitialPassword", password })) { setPassword(""); setConfirmation(""); }
   }}>
     <h2>{t("Создай свой пароль", "Өз сырсөзүңдү түз")}</h2>
-    <p>{t("Используй не менее 12 символов. Этот пароль понадобится при следующем входе.", "Кеминде 12 белги колдон. Кийинки кирүүдө бул сырсөз керек болот.")}</p>
+    <p>{t(`Используй не менее ${minimumPasswordLength} символов. Этот пароль понадобится при следующем входе.`, `Кеминде ${minimumPasswordLength} белги колдон. Кийинки кирүүдө бул сырсөз керек болот.`)}</p>
     {login && <label>{t("Твой логин", "Логиниң")}<input autoComplete="username" name="username" value={login} readOnly /></label>}
-    <label>{t("Новый пароль", "Жаңы сырсөз")}<input name="new-password" type="password" required minLength={12} maxLength={128} autoComplete="new-password" value={password} onChange={event => { setPassword(event.target.value); setMismatch(false); }} /></label>
-    <label>{t("Повтори пароль", "Сырсөздү кайтала")}<input name="confirm-password" type="password" required minLength={12} maxLength={128} autoComplete="new-password" value={confirmation} onChange={event => { setConfirmation(event.target.value); setMismatch(false); }} /></label>
+    <label>{t("Новый пароль", "Жаңы сырсөз")}<input name="new-password" type="password" required minLength={minimumPasswordLength} maxLength={128} autoComplete="new-password" value={password} onChange={event => { setPassword(event.target.value); setMismatch(false); }} /></label>
+    <label>{t("Повтори пароль", "Сырсөздү кайтала")}<input name="confirm-password" type="password" required minLength={minimumPasswordLength} maxLength={128} autoComplete="new-password" value={confirmation} onChange={event => { setConfirmation(event.target.value); setMismatch(false); }} /></label>
     {mismatch && <p role="alert" className="warning">{t("Пароли не совпадают.", "Сырсөздөр дал келген жок.")}</p>}
     <button className="primary" disabled={busy}>{t("Сохранить пароль", "Сырсөздү сактоо")}</button>
   </form>;
