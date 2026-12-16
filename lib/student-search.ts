@@ -17,3 +17,11 @@ export function studentSearch(query: string) {
     return terms.every(term => text.includes(term));
   };
 }
+
+export function fullNameSearch(query: string) {
+  const canonical = (text: string) => normalize(text).replace(/\s+/g, " ");
+  const target = canonical(query);
+  return (name: string, surname: string) =>
+    Boolean(name.trim() && surname.trim()) &&
+    (canonical(name + " " + surname) === target || canonical(surname + " " + name) === target);
+}
