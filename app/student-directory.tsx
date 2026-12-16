@@ -6,9 +6,10 @@ import type { StudentSummary } from "../lib/student-search";
 import { ErrorLine, type Ui } from "./ui";
 import { errorCode, requestData } from "./role-panels";
 
-type Results = {students: StudentSummary[]; truncated: boolean};
+type Result = Pick<StudentSummary, "name" | "surname" | "clubs"> & Partial<Pick<StudentSummary, "grade" | "id">>;
+type Results = {students: Result[]; truncated: boolean};
 
-export default function StudentDirectory({ ui }: {ui: Ui}) {
+export default function StudentDirectory({ ui, publicView = false }: {ui: Ui; publicView?: boolean}) {
   const {state, lang, t} = ui;
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Results | null>(null);
@@ -23,29 +24,31 @@ export default function StudentDirectory({ ui }: {ui: Ui}) {
       setBusy(true);
       setError("");
       try {
-        setResults(await requestData<Results>("/api/students", {query}));
+        setResults(await requestData<Results>("/api/students", {query, publicView}));
       } catch (error) {
         setError(errorCode(error));
       } finally {
         setBusy(false);
       }
     }}>
-      <h2>{t("Поиск учеников по записи в кружки", "Ийримдерге катталган окуучуларды издөө")}</h2>
+      {publicView ? <p>{t("Введи имя и фамилию полностью в любом порядке, чтобы увидеть подтверждённые кружки.",
+        "Ырасталган ийримдерди көрүү үчүн атын жана фамилиясын каалаган тартипте толук жаз.")}</p> : <h2>{t("Поиск учеников по записи в кружки", "Ийримдерге катталган окуучуларды издөө")}</h2>}
       <label>{t("Имя и фамилия ученика", "Окуучунун аты-жөнү")}
-        <input type="search" value={query} required minLength={3} maxLength={120} disabled={busy}
+        <input type="search" value={query} required minLength={3} maxLength={121} autoComplete="off" disabled={busy}
           onChange={event => {setQuery(event.target.value); setResults(null); setError("");}}/>
       </label>
-      <button className="primary" disabled={busy || query.trim().length < 3}><Search size={16}/>{t("Найти", "Издөө")}</button>
+      <button className="primary" disabled={busy || query.trim().length < 3 || (publicView && !/\S\s+\S/.test(query))}><Search size={16}/>{t("Найти", "Издөө")}</button>
     </form>
     <ErrorLine error={error} t={t}/>
     {results && <div aria-live="polite" className="records">
       {!results.students.length && <p>{t("Учеников с подтверждёнными записями не найдено.", "Катталуусу ырасталган окуучулар табылган жок.")}</p>}
-      {results.students.map(student => <article className="panel" key={student.id}>
+      {results.students.map((student, index) => <article className="panel" key={student.id ?? index}>
         <h3>{student.name} {student.surname}</h3>
-        <p>{t("Класс", "Класс")} · {student.grade}</p>
+        {student.grade && <p>{t("Класс", "Класс")} · {student.grade}</p>}
         <ul className="role-list">{student.clubs.map(id => <li key={id}>{clubTitles.get(id)}</li>)}</ul>
       </article>)}
-      {results.truncated && <p>{t("Уточни имя или фамилию, чтобы сузить поиск.", "Издөөнү тактоо үчүн окуучунун атын же фамилиясын толук жаз.")}</p>}
+      {results.truncated && publicView && <p>{t("Показаны первые 50 совпадений.", "Алгачкы 50 жыйынтык көрсөтүлдү.")}</p>}
+      {results.truncated && !publicView && <p>{t("Уточни имя или фамилию, чтобы сузить поиск.", "Издөөнү тактоо үчүн окуучунун атын же фамилиясын толук жаз.")}</p>}
     </div>}
   </div>;
 }

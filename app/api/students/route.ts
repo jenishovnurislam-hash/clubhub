@@ -2,21 +2,22 @@ import { z } from "zod";
 import { isAdminSession, readSession } from "../../../lib/admin-session";
 import { fail, reply, validatePost } from "../../../lib/api";
 import { activeSql, getStore } from "../../../lib/store";
-import { studentSearch, type StudentSummary } from "../../../lib/student-search";
+import { fullNameSearch, studentSearch, type StudentSummary } from "../../../lib/student-search";
 
 export const dynamic = "force-dynamic";
 
-const search = z.object({ query: z.string().trim().min(3).max(120) });
+const search = z.object({ query: z.string().trim().min(3).max(121), publicView: z.boolean().optional() });
 const limit = 50;
 
 export async function POST(request: Request) {
   const invalid = validatePost(request);
   if (invalid) return invalid;
-  const db = await getStore();
-  if (!await isAdminSession(db, await readSession(request))) return fail("forbidden", 403);
-
   const input = search.safeParse(await request.json().catch(() => null));
   if (!input.success) return fail("invalid");
+
+  const db = await getStore();
+  const admin = !input.data.publicView && await isAdminSession(db, await readSession(request));
+  if (!admin && !/\S\s+\S/.test(input.data.query)) return fail("invalid");
 
   // Pick each enrolled pupil's most recent approved request. Group by identity, not by name.
   const { results } = await db.prepare(`
@@ -31,10 +32,13 @@ export async function POST(request: Request) {
     GROUP BY e.user_id
     ORDER BY r.surname, r.name, r.id
   `).all<Omit<StudentSummary, "clubs"> & {clubs: string}>();
-  const matches = studentSearch(input.data.query);
+  const matches = (admin ? studentSearch : fullNameSearch)(input.data.query);
   const students = results.filter(({name, surname}) => matches(name, surname));
   return reply({
-    students: students.slice(0, limit).map(row => ({...row, clubs: JSON.parse(row.clubs)})),
+    students: students.slice(0, limit).map(({name, surname, clubs, id, grade}) => ({
+      name, surname, clubs: JSON.parse(clubs),
+      ...(admin ? {id, grade} : {}),
+    })),
     truncated: students.length > limit,
   });
 }
