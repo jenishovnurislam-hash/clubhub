@@ -1,1 +1,0 @@
-export const activationDigest = '054e8f5a0954b2b48bb3d6114ff921e10ca29d98dade8ad39a3dfd8bffb21be6';

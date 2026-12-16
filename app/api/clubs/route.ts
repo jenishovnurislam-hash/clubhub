@@ -1,11 +1,10 @@
 import {z} from "zod";
-import {getChatGPTUser} from "../../chatgpt-auth";
-import {getStore,isAdmin,stateFor,pupil,digest,activeSql} from "../../../lib/store";
+import {getStore,stateFor,pupil,activeSql} from "../../../lib/store";
 import {activeIds} from "../../../lib/clubs";
-import {activationDigest} from "../../../lib/admin-key";
+import {createAdminSession,endAdminSession,isAdminSession,readAdminSession,verifyAdminCode} from "../../../lib/admin-session";
 
 export const dynamic="force-dynamic";
-const reply=(data:unknown,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"private, no-store","Vary":"Cookie, x-clubhub-code"}});
+const reply=(data:unknown,status=200,cookie?:string)=>Response.json(data,{status,headers:{"Cache-Control":"private, no-store","Vary":"Cookie, x-clubhub-code",...(cookie?{"Set-Cookie":cookie}:{})}});
 const fail=(error:string,status=400)=>reply({error},status);
 const clubId=z.string().refine(v=>activeIds.includes(v));
 const clock=z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/);
@@ -13,10 +12,14 @@ const form=z.discriminatedUnion("action",[
  z.object({action:z.literal("apply"),kind:z.enum(["join","leave"]),club:clubId,name:z.string().trim().min(1).max(60),surname:z.string().trim().min(1).max(60),grade:z.string().trim().min(1).max(15),note:z.string().trim().max(250).default("")}),
  z.object({action:z.literal("withdraw"),id:z.string().uuid()}),
  z.object({action:z.literal("review"),id:z.string().uuid(),decision:z.enum(["approved","rejected"])}),
- z.object({action:z.literal("activate"),key:z.string().trim().max(128)}),
+ z.object({action:z.literal("adminLogin"),key:z.string().trim().min(1).max(128)}),
+ z.object({action:z.literal("adminLogout")}),
  z.object({action:z.literal("edit"),id:clubId,days:z.number().int().min(1).max(127),start:clock,end:clock,capacity:z.number().int().min(1).max(500)})
 ]);
-export async function GET(req:Request){return reply(await stateFor(await getChatGPTUser(),await pupil(req)));}
+export async function GET(req:Request){
+  const admin=await isAdminSession(await getStore(),await readAdminSession(req));
+  return reply(await stateFor(admin,await pupil(req)));
+}
 const free="(SELECT count(*) FROM enrollments WHERE club_id=c.id)<c.capacity";
 const enrolled="EXISTS(SELECT 1 FROM enrollments WHERE user_id=?1 AND club_id=c.id)";
 const overlaps=`other.id IN (${activeSql}) AND (other.days & c.days)!=0 AND other.start<c.end AND c.start<other.end`;
@@ -28,14 +31,17 @@ export async function POST(req:Request){
   if(!req.headers.get("content-type")?.startsWith("application/json"))return fail("invalid",415);
   const input=form.safeParse(await req.json().catch(()=>null));
   if(!input.success)return fail("invalid");
-  const b=input.data, user=await getChatGPTUser(),student=await pupil(req),db=await getStore();
-  const done=async()=>reply(await stateFor(user,student));
-  if(b.action==="activate"){
-    if(!user)return fail("login",401);
-    if(await digest(b.key)!==activationDigest)return fail("badKey",403);
-    await db.prepare("INSERT OR IGNORE INTO admin_owner(id,user_id) VALUES(1,?)").bind(user.userId).run();
-    return await isAdmin(user)?done():fail("claimed",403);
+  const b=input.data,student=await pupil(req),db=await getStore(),session=await readAdminSession(req);
+  if(b.action==="adminLogin"){
+    const result=await verifyAdminCode(b.key);
+    if(result==="unavailable")return fail("network",503);
+    if(result==="invalid")return fail("badKey",403);
+    const state=await stateFor(true,student);
+    return reply(state,200,await createAdminSession(db,session));
   }
+  if(b.action==="adminLogout")return reply(await stateFor(false,student),200,await endAdminSession(db,session));
+  const admin=await isAdminSession(db,session);
+  const done=async()=>reply(await stateFor(admin,student));
   if(b.action==="apply"){
     if(!student)return fail("code",400);
     // Identity details stay stable for a pupil's subsequent applications.
@@ -45,7 +51,7 @@ export async function POST(req:Request){
     const result=await db.prepare(`INSERT OR IGNORE INTO club_requests(student,club,id,kind,status,name,grade,note,created,surname)
        SELECT ?1,c.id,?3,?4,'pending',?5,?6,?7,?8,?9 FROM clubs c WHERE c.id=?2 AND ${guard}`).
       bind(student,b.club,crypto.randomUUID(),b.kind,identity?.name??b.name,identity?.grade??b.grade,b.kind==="leave"?b.note:"",Date.now(),identity?.surname||b.surname).run();
-    if(!result.meta.changes)return reply({error:"notEligible",state:await stateFor(user,student)},409);
+    if(!result.meta.changes)return reply({error:"notEligible",state:await stateFor(admin,student)},409);
     return done();
   }
   if(b.action==="withdraw"){
@@ -53,7 +59,7 @@ export async function POST(req:Request){
     const changed=await db.prepare("UPDATE club_requests SET status='withdrawn' WHERE id=? AND student=? AND status='pending'").bind(b.id,student).run();
     return changed.meta.changes?done():fail("processed",409);
   }
-  if(!await isAdmin(user))return fail("forbidden",403);
+  if(!admin)return fail("forbidden",403);
   if(b.action==="review"){
     const item=await db.prepare("SELECT student,club,kind,status FROM club_requests WHERE id=?").bind(b.id).first<{student:string;club:string;kind:string;status:string}>();
     if(!item||item.status!=="pending")return fail("processed",409);

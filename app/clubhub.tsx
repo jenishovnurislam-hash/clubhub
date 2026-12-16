@@ -49,7 +49,7 @@ export default function ClubHub({initial}:{initial:State}){
      const r=await fetch("/api/clubs",{method:"POST",headers:{"Content-Type":"application/json","x-clubhub-code":codeRef.current},body:JSON.stringify(body)});
      const data=await r.json() as State|{error:string;state?:State};
      if("error" in data){if(data.state)setState(data.state);else if(r.status===409)setState(await loadState(codeRef.current));setError(data.error);return false}
-     setState(data);setNotice(body.action==="apply"?"sent":body.action==="withdraw"?"withdrawn":body.action==="edit"?"saved":"done");return true;
+     setState(data);setNotice(body.action==="adminLogin"||body.action==="adminLogout"?"":body.action==="apply"?"sent":body.action==="withdraw"?"withdrawn":body.action==="edit"?"saved":"done");return true;
    }catch{setError("network");return false}finally{locked.current=false;setBusy(false)}
  }
  async function restore(key:string){

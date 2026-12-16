@@ -173,7 +173,8 @@ export function sites({ mockAuth = true } = {}): Plugin {
     async closeBundle() {
       if (command !== "build") return;
 
-      const outputDirectory = resolve(root, "dist", ".openai");
+      const buildDirectory = resolve(root, "dist");
+      const outputDirectory = resolve(buildDirectory, ".openai");
       const hostingConfig = resolve(root, ".openai", "hosting.json");
       const drizzleSource = resolve(root, "drizzle");
 
@@ -182,6 +183,9 @@ export function sites({ mockAuth = true } = {}): Plugin {
 
       await cp(hostingConfig, resolve(outputDirectory, "hosting.json"));
       if (await exists(drizzleSource)) {
+        const drizzleOutput = resolve(buildDirectory, "drizzle");
+        await rm(drizzleOutput, { recursive: true, force: true });
+        await cp(drizzleSource, drizzleOutput, { recursive: true });
         await cp(drizzleSource, resolve(outputDirectory, "drizzle"), {
           recursive: true,
         });
