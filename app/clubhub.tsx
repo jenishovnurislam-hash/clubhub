@@ -52,7 +52,7 @@ export default function ClubHub({initial}:{initial:State}){
    return()=>{stopped=true;clearTimeout(timer)};
  },[refresh,view,state.admin]);
  useEffect(()=>{if(!notice)return;const id=setTimeout(()=>setNotice(""),5000);return()=>clearTimeout(id)},[notice]);
- function navigate(v:View){setModal(null);setError("");setView(v);const url=new URL(window.location.href);if(v==="catalog")url.searchParams.delete("panel");else url.searchParams.set("panel",v);history.pushState(null,"",url);window.scrollTo({top:0,behavior:"instant"});void refresh()}
+ function navigate(v:View){setModal(null);setError("");setView(v);const url=new URL(window.location.href);if(v==="catalog")url.searchParams.delete("panel");else url.searchParams.set("panel",v);history.pushState(null,"",url);window.scrollTo({top:0,behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});void refresh()}
  function language(v:Lang){setLang(v);document.documentElement.lang=v;save("clubhub-lang",v)}
  function select(id:string){setActive(id);setError("");setModal("detail")}
  function browse(){if(view!=="catalog")navigate("catalog");requestAnimationFrame(()=>catalogRef.current?.scrollIntoView({behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"}))}
@@ -64,10 +64,11 @@ export default function ClubHub({initial}:{initial:State}){
      const data=await r.json() as State|{error:string;state?:State};
      if("error" in data){if(data.state)setState(data.state);else if(r.status===409)setState(await loadState(codeRef.current));setError(data.error);return false}
      setState(data);
-     if(body.action==="roleLogin")navigate(data.role==="parent"?"family":data.role==="teacher"?"attendance":"mine");
+     if(body.action==="passwordLogin")navigate(data.role==="parent"?"family":data.role==="teacher"?"attendance":"mine");
+     if(body.action==="setInitialPassword"&&data.admin)navigate("admin");
      if(body.action==="roleLogout")navigate("account");
      if(body.action==="linkLegacy")changeCode("");
-     setNotice(body.action==="adminLogin"||body.action==="adminLogout"||body.action==="roleLogin"||body.action==="roleLogout"||body.action==="linkLegacy"?"":body.action==="apply"?"sent":body.action==="withdraw"?"withdrawn":body.action==="edit"?"saved":"done");return true;
+     setNotice(body.action==="adminLogin"||body.action==="adminLogout"||body.action==="roleLogin"||body.action==="roleLogout"||body.action==="passwordLogin"||body.action==="setInitialPassword"||body.action==="linkLegacy"?"":body.action==="apply"?"sent":body.action==="withdraw"?"withdrawn":body.action==="edit"?"saved":"done");return true;
    }catch{setError("network");return false}finally{locked.current=false;setBusy(false)}
  }
  async function restore(key:string){

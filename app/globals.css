@@ -27,3 +27,30 @@
   .top nav { gap: clamp(4px, 2vw, 14px); }
   .top nav button { gap: 4px; }
 }
+
+.admin-heading,
+.admin-queue-heading { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 12px 20px; }
+.admin-heading h1 { margin-bottom: 0; }
+.admin-queue-heading { margin-bottom: 16px; }
+.admin-queue-heading h2 { margin: 0; font-size: clamp(20px, 3vw, 28px); }
+.admin-queue-heading .search { width: min(100%, 330px); }
+.admin-tabs { padding: 10px; border: 1px solid var(--edge); border-radius: 16px; background: var(--surface); }
+.admin-tabs button { min-height: 42px; }
+.admin-empty { border: 1px solid var(--edge); border-radius: 16px; background: var(--surface); }
+.admin-request { display: flex; flex-direction: column; justify-content: space-between; gap: 12px; overflow-wrap: anywhere; }
+.admin-request h3 { font-size: 20px; }
+.admin-request p { margin: 3px 0; }
+.admin-editor, .credential-panel { padding: clamp(16px, 3vw, 24px); }
+.credential-panel + .credential-panel { margin-top: 12px; }
+.credential-panel summary { cursor: pointer; }
+.credential-panel summary + form { margin-top: 14px; }
+.issued-code code, .account-row details code { overflow-wrap: anywhere; }
+.account-row details { margin-top: 8px; }
+.account-row summary { cursor: pointer; }
+@media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth; }
+}
+@media (max-width: 620px) {
+  .admin-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-tabs button { justify-content: center; padding-inline: 8px; }
+}

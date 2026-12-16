@@ -1,8 +1,8 @@
-import { isAdminSession } from "./admin-session";
+import { isAdminSession, readPasswordSetup } from "./admin-session";
 import type { AccountRole, Role } from "./roles";
 import { digest } from "./store";
 
-export type Access = {role: Role; student: string; accountId?: string; name?: string};
+export type Access = {role: Role; student: string; accountId?: string; name?: string; passwordSetup?: {role: AccountRole | "administrator"; login?: string}};
 
 export const studentSubjectSql = "COALESCE(legacy_student, 'account:' || id)";
 
@@ -22,9 +22,11 @@ export async function accessFor(db: D1Database, session: string | null, request:
     const account = await db.prepare(`SELECT a.id, a.name, a.role,
       CASE WHEN a.role='student' THEN COALESCE(a.legacy_student, 'account:' || a.id) END AS student
       FROM role_sessions s JOIN role_accounts a ON a.id=s.account_id
-      WHERE s.token_hash=? AND s.expires_at>? AND a.active=1`)
+      WHERE s.token_hash=? AND s.expires_at>? AND a.active=1 AND a.password_hash IS NOT NULL`)
       .bind(session, Date.now()).first<{id: string; name: string; role: AccountRole; student: string | null}>();
     if (account) return { role: account.role, student: account.student ?? "", accountId: account.id, name: account.name };
+    const setup = await readPasswordSetup(db, session);
+    if (setup) return { role: "guest", student: "", passwordSetup: { role: setup.role, login: setup.accountId ?? undefined } };
   }
   return guestAccess(db, request);
 }

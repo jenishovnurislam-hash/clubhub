@@ -7,6 +7,7 @@ export type Account = {
   name: string;
   role: AccountRole;
   active: boolean;
+  password_set: boolean;
   child_ids: string[];
   club_ids: string[];
 };

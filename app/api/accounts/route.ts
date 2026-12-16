@@ -19,8 +19,8 @@ const schema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("rotate"), id: accountId }),
   z.object({ action: z.literal("disable"), id: accountId }),
 ]);
-type AccountRow = Omit<Account, "active" | "child_ids" | "club_ids"> & {
-  active: number; child_ids: string; club_ids: string;
+type AccountRow = Omit<Account, "active" | "password_set" | "child_ids" | "club_ids"> & {
+  active: number; password_set: number; child_ids: string; club_ids: string;
 };
 
 export const dynamic = "force-dynamic";
@@ -29,11 +29,11 @@ export async function GET(request: Request) {
   const db = await getStore();
   const access = await accessFor(db, await readSession(request), request);
   if (access.role === "administrator") {
-    const { results } = await db.prepare(`SELECT a.id, a.name, a.role, a.active,
+    const { results } = await db.prepare(`SELECT a.id, a.name, a.role, a.active, a.password_hash IS NOT NULL AS password_set,
       (SELECT json_group_array(student_id) FROM parent_students WHERE parent_id=a.id) AS child_ids,
       (SELECT json_group_array(club_id) FROM teacher_clubs WHERE account_id=a.id) AS club_ids
       FROM role_accounts a ORDER BY a.active DESC, a.name COLLATE NOCASE, a.id`).all<AccountRow>();
-    return reply({ accounts: results.map(a => ({ ...a, active: Boolean(a.active), child_ids: JSON.parse(a.child_ids), club_ids: JSON.parse(a.club_ids) })) });
+    return reply({ accounts: results.map(a => ({ ...a, active: Boolean(a.active), password_set: Boolean(a.password_set), child_ids: JSON.parse(a.child_ids), club_ids: JSON.parse(a.club_ids) })) });
   }
   if (access.role === "parent") {
     const { results } = await db.prepare(`SELECT a.id, a.name,
@@ -65,10 +65,14 @@ export async function POST(request: Request) {
   if (body.action === "disable" || body.action === "rotate") {
     const code = body.action === "rotate" ? newCode() : null;
     const change = code
-      ? db.prepare("UPDATE role_accounts SET code_hash=? WHERE id=? AND active=1").bind(await digest(code), body.id)
+      ? db.prepare("UPDATE role_accounts SET code_hash=?, password_hash=NULL WHERE id=? AND active=1").bind(await digest(code), body.id)
       : db.prepare("UPDATE role_accounts SET active=0 WHERE id=? AND active=1").bind(body.id);
-    const [result] = await db.batch([change, db.prepare("DELETE FROM role_sessions WHERE account_id=?").bind(body.id)]);
-    return result.meta.changes ? reply({ code }) : fail("processed", 409);
+    const [result] = await db.batch([
+      change,
+      db.prepare("DELETE FROM role_sessions WHERE account_id=?").bind(body.id),
+      db.prepare("DELETE FROM password_setups WHERE account_id=?").bind(body.id),
+    ]);
+    return result.meta.changes ? reply({ code, login: body.id }) : fail("processed", 409);
   }
 
   const children = body.role === "parent" ? [...new Set(body.children)] : [];
@@ -88,7 +92,7 @@ export async function POST(request: Request) {
     ...children.map(child => db.prepare("INSERT INTO parent_students(parent_id,student_id) VALUES (?,?)").bind(id, child)),
     ...clubs.map(club => db.prepare("INSERT INTO teacher_clubs(account_id,club_id) VALUES (?,?)").bind(id, club)),
   ]);
-  return reply({ code }, 201);
+  return reply({ code, login: id }, 201);
 }
 
 function newCode() {

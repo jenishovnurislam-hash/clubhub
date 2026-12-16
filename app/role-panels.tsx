@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ClipboardCopy, LogOut } from "lucide-react";
 import { dayList, type Club } from "../lib/clubs";
 import { accountRoles, attendanceStatuses, schoolDate, type Account, type AccountRole, type AttendanceEntry, type AttendanceStatus, type ParentChild, type Role } from "../lib/roles";
@@ -38,23 +38,55 @@ export function errorCode(error: unknown) {
   return error instanceof Error ? error.message : "network";
 }
 
+export function PasswordSetup({ ui }: {ui: Ui}) {
+  const { t, state, mutate, busy } = ui;
+  const [password, setPassword] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  const [mismatch, setMismatch] = useState(false);
+  const login = state.passwordSetup?.login;
+
+  return <form className="panel narrow credential-panel" onSubmit={async event => {
+    event.preventDefault();
+    if (password !== confirmation) { setMismatch(true); return; }
+    setMismatch(false);
+    if (await mutate({ action: "setInitialPassword", password })) { setPassword(""); setConfirmation(""); }
+  }}>
+    <h2>{t("Создай свой пароль", "Өз сырсөзүңдү түз")}</h2>
+    <p>{t("Используй не менее 12 символов. Этот пароль понадобится при следующем входе.", "Кеминде 12 белги колдон. Кийинки кирүүдө бул сырсөз керек болот.")}</p>
+    {login && <label>{t("Твой логин", "Логиниң")}<input autoComplete="username" name="username" value={login} readOnly /></label>}
+    <label>{t("Новый пароль", "Жаңы сырсөз")}<input name="new-password" type="password" required minLength={12} maxLength={128} autoComplete="new-password" value={password} onChange={event => { setPassword(event.target.value); setMismatch(false); }} /></label>
+    <label>{t("Повтори пароль", "Сырсөздү кайтала")}<input name="confirm-password" type="password" required minLength={12} maxLength={128} autoComplete="new-password" value={confirmation} onChange={event => { setConfirmation(event.target.value); setMismatch(false); }} /></label>
+    {mismatch && <p role="alert" className="warning">{t("Пароли не совпадают.", "Сырсөздөр дал келген жок.")}</p>}
+    <button className="primary" disabled={busy}>{t("Сохранить пароль", "Сырсөздү сактоо")}</button>
+  </form>;
+}
+
 export function AccountPanel({ ui, browse, openAdmin }: {ui: Ui; browse: () => void; openAdmin: () => void}) {
   const { t, state, mutate, busy, error } = ui;
   const [code, setCode] = useState("");
+  const [login, setLogin] = useState("");
+  const [password, setPassword] = useState("");
   const [legacy, setLegacy] = useState("");
   async function signIn(event: FormEvent) {
     event.preventDefault();
-    if (await mutate({ action: "roleLogin", key: code })) setCode("");
+    if (await mutate({ action: "passwordLogin", login, password })) setPassword("");
   }
 
   return <section className="workspace">
     <div className="page-heading"><h1>{state.role === "guest" ? t("Вход в ClubHub", "ClubHub сайтына кирүү") : t("Профиль", "Профиль")}</h1></div>
-    {state.role === "guest" ? <>
-      <form className="panel narrow" onSubmit={signIn}>
-        <p>{t("Ученик, учитель и родитель входят по личному коду, который выдаёт администратор.", "Окуучу, мугалим жана ата-эне администратор берген жеке код менен кирет.")}</p>
-        <label>{t("Код доступа", "Кирүү коду")}<input type="password" autoComplete="current-password" required value={code} maxLength={128} onChange={event => setCode(event.target.value)} /></label>
+    {state.passwordSetup ? <PasswordSetup ui={ui}/> : state.role === "guest" ? <>
+      <form className="panel narrow credential-panel" onSubmit={signIn}>
+        <label>{t("Логин", "Логин")}<input autoComplete="username" name="username" required value={login} maxLength={36} onChange={event => setLogin(event.target.value)}/></label>
+        <label>{t("Пароль", "Сырсөз")}<input type="password" name="password" autoComplete="current-password" required value={password} maxLength={128} onChange={event => setPassword(event.target.value)}/></label>
         <button className="primary" disabled={busy}>{t("Войти", "Кирүү")}</button>
       </form>
+      <details className="panel narrow credential-panel">
+        <summary>{t("Первый вход или сброс пароля", "Биринчи кирүү же сырсөздү кайра коюу")}</summary>
+        <form onSubmit={async event => { event.preventDefault(); if (await mutate({ action: "roleLogin", key: code })) setCode(""); }}>
+          <label>{t("Одноразовый код от администратора", "Администратор берген бир жолку код")}<input type="password" autoComplete="off" required value={code} maxLength={32} onChange={event => setCode(event.target.value)} /></label>
+          <button className="secondary" disabled={busy}>{t("Продолжить", "Улантуу")}</button>
+        </form>
+      </details>
       <div className="role-actions">
         <button className="secondary" onClick={browse}>{t("Открыть каталог как гость", "Каталогду конок катары ачуу")}</button>
         <button className="secondary" onClick={openAdmin}>{t("Вход администратора", "Администратордун кирүүсү")}</button>
@@ -62,6 +94,7 @@ export function AccountPanel({ ui, browse, openAdmin }: {ui: Ui; browse: () => v
     </> : <div className="panel narrow">
       <h2>{state.accountName || roleTitle(state.role, t)}</h2>
       {state.accountName && <p>{roleTitle(state.role, t)}</p>}
+      {state.accountLogin && <label>{t("Твой логин", "Логиниң")}<input value={state.accountLogin} readOnly /></label>}
       {state.role === "student" && state.mine.length === 0 && <details className="restore">
         <summary>{t("Перенести прежние заявки", "Мурунку өтүнмөлөрдү өткөрүү")}</summary>
         <form onSubmit={async event => { event.preventDefault(); if (await mutate({ action: "linkLegacy", key: legacy })) setLegacy(""); }}>
@@ -82,11 +115,18 @@ export function ManageAccounts({ ui }: {ui: Ui}) {
   const [role, setRole] = useState<AccountRole>("student");
   const [name, setName] = useState("");
   const [assignments, setAssignments] = useState<string[]>([]);
-  const [code, setCode] = useState("");
+  const [issued, setIssued] = useState<{ code: string; login: string } | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
+  const receipt = useRef<HTMLDivElement>(null);
   const students = accounts.filter(account => account.role === "student" && account.active);
+
+  useEffect(() => {
+    if (!issued) return;
+    receipt.current?.focus({ preventScroll: true });
+    receipt.current?.scrollIntoView({ block: "nearest", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+  }, [issued]);
 
   useEffect(() => {
     const abort = new AbortController();
@@ -99,11 +139,11 @@ export function ManageAccounts({ ui }: {ui: Ui}) {
 
   async function save(body: unknown) {
     setBusy(true);
-    setCode("");
+    setIssued(null);
     setError("");
     try {
-      const { code } = await requestData<{ code: string | null }>("/api/accounts", body);
-      setCode(code ?? "");
+      const { code, login } = await requestData<{ code: string | null; login: string }>("/api/accounts", body);
+      if (code) setIssued({ code, login });
       setAccounts((await requestData<{ accounts: Account[] }>("/api/accounts")).accounts);
       return true;
     } catch (error) {
@@ -142,10 +182,12 @@ export function ManageAccounts({ ui }: {ui: Ui}) {
       </fieldset>}
       <button className="primary" disabled={busy || loading || (role !== "student" && !assignments.length)}>{t("Создать учётную запись", "Аккаунт түзүү")}</button>
     </form>
-    {code && <div className="keybox" role="status">
-      <strong>{t("Личный код доступа", "Жеке кирүү коду")}</strong>
-      <p>{t("Передай этот код владельцу учётной записи. Здесь он показывается один раз.", "Кодду аккаунттун ээсине бер. Бул жерде код бир жолу көрсөтүлөт.")}</p>
-      <div className="keyline"><code>{code}</code><button type="button" className="icon-button" aria-label={t("Скопировать код", "Кодду көчүрүү")} onClick={() => navigator.clipboard.writeText(code).catch(() => setError("network"))}><ClipboardCopy size={16}/></button></div>
+    {issued && <div className="keybox issued-code" ref={receipt} tabIndex={-1} role="status">
+      <strong>{t("Данные для первого входа", "Биринчи кирүү маалыматы")}</strong>
+      <p>{t("Передай владельцу логин и одноразовый код. При входе по коду он задаст свой пароль.", "Аккаунт ээсине логин менен бир жолку кодду бер. Ал код менен киргенде өз сырсөзүн түзөт.")}</p>
+      <p>{t("Логин", "Логин")} <code>{issued.login}</code></p>
+      <p>{t("Одноразовый код", "Бир жолку код")} <code>{issued.code}</code></p>
+      <button type="button" className="secondary" onClick={() => navigator.clipboard.writeText(issued.login + "\n" + issued.code).catch(() => setError("network"))}><ClipboardCopy size={16}/>{t("Скопировать логин и код", "Логин менен кодду көчүрүү")}</button>
     </div>}
     <ErrorLine error={error} t={t}/>
     {loading && <p role="status">{t("Загрузка…", "Жүктөлүүдө…")}</p>}
@@ -155,9 +197,10 @@ export function ManageAccounts({ ui }: {ui: Ui}) {
           ? account.child_ids.map(id => accounts.find(item => item.id === id)?.name).filter(Boolean)
           : account.club_ids.map(id => state.clubs.find(club => club.id === id)?.title[lang]).filter(Boolean);
         return <article className="panel account-row" key={account.id}>
-          <div><h3>{account.name}</h3><p>{roleTitle(account.role,t)}{linked.length ? " · " + linked.join(", ") : ""}</p></div>
+          <div><h3>{account.name}</h3><p>{roleTitle(account.role,t)}{linked.length ? " · " + linked.join(", ") : ""}</p>
+          <details><summary>{t("Логин и состояние доступа", "Логин жана кирүү абалы")}</summary><code>{account.id}</code><p>{account.password_set ? t("Пароль задан", "Сырсөз коюлган") : t("Ожидает настройки пароля", "Сырсөз коюла элек")}</p></details></div>
           {account.active ? <div className="button-row">
-            <button className="secondary" disabled={busy} onClick={() => { if (window.confirm(t("Заменить код и завершить текущие сеансы?", "Кодду алмаштырып, учурдагы сеанстарды жабалыбы?"))) void save({ action: "rotate", id: account.id }); }}>{t("Заменить код", "Кодду алмаштыруу")}</button>
+            <button className="secondary" disabled={busy} onClick={() => { if (window.confirm(t("Сбросить пароль и завершить текущие сеансы?", "Сырсөздү кайра коюп, учурдагы сеанстарды жабалыбы?"))) void save({ action: "rotate", id: account.id }); }}>{t("Сбросить пароль", "Сырсөздү кайра коюу")}</button>
             <button className="secondary" disabled={busy} onClick={() => { if (window.confirm(t("Отключить доступ к этой учётной записи?", "Бул аккаунтка кирүүнү өчүрөлүбү?"))) void save({ action: "disable", id: account.id }); }}>{t("Отключить", "Өчүрүү")}</button>
           </div> : <span>{t("Доступ отключён", "Кирүү өчүрүлгөн")}</span>}
         </article>;

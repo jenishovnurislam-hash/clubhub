@@ -1,7 +1,8 @@
 import {z} from "zod";
-import {getStore,stateFor,digest,activeSql} from "../../../lib/store";
+import {getStore,stateFor,activeSql} from "../../../lib/store";
 import {activeIds} from "../../../lib/clubs";
-import {createAdminSession,createRoleSession,endSession,readSession,verifyAdminCode} from "../../../lib/admin-session";
+import {endSession,readSession} from "../../../lib/admin-session";
+import {adminLogin,passwordLogin,roleLogin,setInitialPassword,signIn} from "../../../lib/credentials";
 import {accessFor,guestAccess,linkLegacyStudent,studentSubjectSql} from "../../../lib/access";
 import {reply,fail,validatePost} from "../../../lib/api";
 
@@ -12,9 +13,8 @@ const form=z.discriminatedUnion("action",[
  z.object({action:z.literal("apply"),kind:z.enum(["join","leave"]),club:clubId,name:z.string().trim().min(1).max(60),surname:z.string().trim().min(1).max(60),grade:z.string().trim().min(1).max(15),note:z.string().trim().max(250).default("")}),
  z.object({action:z.literal("withdraw"),id:z.string().uuid()}),
  z.object({action:z.literal("review"),id:z.string().uuid(),decision:z.enum(["approved","rejected"])}),
- z.object({action:z.literal("adminLogin"),key:z.string().trim().min(1).max(128)}),
+ adminLogin, passwordLogin, roleLogin, setInitialPassword,
  z.object({action:z.literal("adminLogout")}),
- z.object({action:z.literal("roleLogin"),key:z.string().trim().regex(/^[A-Za-z0-9_-]{32}$/)}),
  z.object({action:z.literal("roleLogout")}),
  z.object({action:z.literal("linkLegacy"),key:z.string().trim().toLowerCase().regex(/^[a-f0-9]{32}$/)}),
  z.object({action:z.literal("edit"),id:clubId,days:z.number().int().min(1).max(127),start:clock,end:clock,capacity:z.number().int().min(1).max(500)})
@@ -33,20 +33,8 @@ export async function POST(req:Request){
   const input=form.safeParse(await req.json().catch(()=>null));
   if(!input.success)return fail("invalid");
   const b=input.data,db=await getStore(),session=await readSession(req);
-  if(b.action==="adminLogin"){
-    const result=await verifyAdminCode(b.key);
-    if(result==="unavailable")return fail("network",503);
-    if(result==="invalid")return fail("badKey",403);
-    const state=await stateFor({role:"administrator",student:""});
-    return reply(state,200,await createAdminSession(db,session));
-  }
-  if(b.action==="roleLogin"){
-    const codeHash=await digest(b.key);
-    const account=await db.prepare("SELECT id FROM role_accounts WHERE code_hash=? AND active=1").bind(codeHash).first<{id:string}>();
-    if(!account)return fail("roleCode",403);
-    const issued=await createRoleSession(db,account.id,codeHash,session);
-    if(!issued)return fail("roleCode",403);
-    return reply(await stateFor(await accessFor(db,issued.tokenHash,req)),200,issued.cookie);
+  if(b.action==="adminLogin"||b.action==="roleLogin"||b.action==="passwordLogin"||b.action==="setInitialPassword"){
+    return signIn(req,db,session,b);
   }
   if(b.action==="adminLogout"||b.action==="roleLogout")return reply(await stateFor(await guestAccess(db,req)),200,await endSession(db,session));
   const access=await accessFor(db,session,req);
