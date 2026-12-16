@@ -1,5 +1,5 @@
 "use client";
-import {useState,useEffect,useRef} from "react";
+import {useState,useEffect,useRef,useCallback} from "react";
 import {useTheme} from "next-themes";
 import {Layers3,LayoutGrid,ClipboardList,Sun,Moon,Globe2,Search,CalendarDays,Clock3,SlidersHorizontal,X,ShieldCheck,Check,UsersRound,GraduationCap,BookOpen,Layers2} from "lucide-react";
 import {categories,days,fullDays,dayList,type Category,type Club,type Lang,type State} from "../lib/clubs";
@@ -11,6 +11,9 @@ type View="catalog"|"mine"|"admin";
 const getView=():View=>{const p=new URLSearchParams(window.location.search).get("panel");return p==="admin"||p==="mine"?p:"catalog"};
 const read=(key:string)=>{try{return localStorage.getItem(key)||""}catch{return ""}};
 const save=(key:string,value:string)=>{try{localStorage.setItem(key,value)}catch{}};
+const adminRefreshMs=1000;
+const regularRefreshMs=25000;
+async function loadState(key:string){const r=await fetch("/api/clubs",{headers:key?{"x-clubhub-code":key}:{},cache:"no-store"});if(!r.ok)throw Error("network");return await r.json() as State}
 function Brand(){return <span className="brand"><span className="brand-mark"><Layers3/></span><b>CLUB<span>HUB</span></b></span>}
 function Card({c,lang,open}:{c:Club;lang:Lang;open:()=>void}){
  return <article className="course"><button onClick={open} className="course-button" aria-label={c.title[lang]}><div className="cover"><img src={"/media/"+c.id+".webp"} alt="" loading="lazy"/><Badge cat={c.category} lang={lang}/></div><div className="course-copy"><h3>{c.title[lang]}</h3><p><GraduationCap/>{c.teacher}</p><p><CalendarDays/>{dayList(c.days,lang)}<i/>{c.start}–{c.end}</p><div className="course-base"><span><UsersRound size={15}/>{lang==="ru"?"Свободно":"Бош орун"} · {c.free}</span><strong>{lang==="ru"?"Подробнее":"Кененирээк"}</strong></div></div></button></article>;
@@ -23,19 +26,29 @@ export default function ClubHub({initial}:{initial:State}){
  const {resolvedTheme,setTheme}=useTheme();
  const t=(ru:string,ky:string)=>lang==="ru"?ru:ky;
  function changeCode(value:string){seq.current++;codeRef.current=value;setCode(value);save("clubhub-personal",value)}
- async function loadState(key:string){const r=await fetch("/api/clubs",{headers:key?{"x-clubhub-code":key}:{},cache:"no-store"});if(!r.ok)throw Error("network");return await r.json() as State}
- async function refresh(){
+ const refresh=useCallback(async()=>{
    if(locked.current)return;const id=++seq.current;
    try{const updated=await loadState(codeRef.current);if(id===seq.current&&!locked.current)setState(updated)}catch{}
- }
+ },[]);
  useEffect(()=>{
    setMounted(true);setView(getView());const loc=read("clubhub-lang")==="ky"?"ky":"ru";setLang(loc);document.documentElement.lang=loc;
    codeRef.current=read("clubhub-personal");setCode(codeRef.current);void refresh();
    function back(){setView(getView());setModal(null);setError("")}
    function resume(){if(!document.hidden)void refresh()}
    window.addEventListener("popstate",back);window.addEventListener("focus",resume);document.addEventListener("visibilitychange",resume);
-   const interval=setInterval(resume,25000);return()=>{seq.current++;clearInterval(interval);window.removeEventListener("popstate",back);window.removeEventListener("focus",resume);document.removeEventListener("visibilitychange",resume)}
- },[]);
+   return()=>{seq.current++;window.removeEventListener("popstate",back);window.removeEventListener("focus",resume);document.removeEventListener("visibilitychange",resume)}
+ },[refresh]);
+ useEffect(()=>{
+   const delay=view==="admin"&&state.admin?adminRefreshMs:regularRefreshMs;
+   let stopped=false;
+   let timer=setTimeout(poll,delay);
+   async function poll(){
+     if(stopped)return;
+     if(!document.hidden)await refresh();
+     if(!stopped)timer=setTimeout(poll,delay);
+   }
+   return()=>{stopped=true;clearTimeout(timer)};
+ },[refresh,view,state.admin]);
  useEffect(()=>{if(!notice)return;const id=setTimeout(()=>setNotice(""),5000);return()=>clearTimeout(id)},[notice]);
  function navigate(v:View){setModal(null);setError("");setView(v);const url=new URL(window.location.href);if(v==="catalog")url.searchParams.delete("panel");else url.searchParams.set("panel",v);history.pushState(null,"",url);window.scrollTo({top:0,behavior:"instant"});void refresh()}
  function language(v:Lang){setLang(v);document.documentElement.lang=v;save("clubhub-lang",v)}
